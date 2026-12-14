@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Front Camera - Live</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0a0c;color:#bbb;font:12px Consolas,Menlo,monospace}
+  video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(.85) contrast(1.1) brightness(.85)}
+  #msg{left:50%;top:58%;transform:translateX(-50%)}
+  .hud{position:fixed;pointer-events:none;white-space:nowrap;text-shadow:0 1px 2px #000}
+  .corner{width:28px;height:28px;border:0 solid #888}
+  #tl{top:18px;left:20px;border-width:2px 0 0 2px}
+  #tr{top:18px;right:18px;border-width:2px 2px 0 0}
+  #bl{bottom:14px;left:20px;border-width:0 0 2px 2px}
+  #br{bottom:14px;right:18px;border-width:0 2px 2px 0}
+  #rec{top:26px;left:24px;display:flex;gap:9px;align-items:center;font-size:13px;color:#fff}
+  #dot{width:9px;height:9px;border-radius:50%;background:#f33;animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:.25}}
+  #rec b{color:#f44;margin-left:0}
+  #clock{top:52px;left:24px;color:#ddd}
+  #name{bottom:21px;left:24px}
+  #res{bottom:21px;left:50%;transform:translateX(-50%)}
+  #fps{bottom:21px;right:22px}
+  #cross{left:50%;top:50%;width:60px;height:60px;transform:translate(-50%,-50%);
+    background:linear-gradient(#777,#777) center/1px 100% no-repeat,linear-gradient(#777,#777) center/100% 1px no-repeat;opacity:.7}
+  button{position:fixed;top:10px;height:36px;border:0;border-radius:18px;background:#000a;color:#fff;font:inherit;cursor:pointer}
+  #close{right:10px;width:36px;font-size:20px}
+  #share{right:54px;padding:0 14px}
+  .clean .hud{display:none}
+</style>
+</head>
+<body>
+<video id="v" autoplay muted loop playsinline></video>
+<div class="hud" id="msg"></div>
+<div class="hud corner" id="tl"></div><div class="hud corner" id="tr"></div>
+<div class="hud corner" id="bl"></div><div class="hud corner" id="br"></div>
+<div class="hud" id="rec"><span id="dot"></span><b>REC</b><span id="timer">00:00</span></div>
+<div class="hud" id="clock"></div>
+<div class="hud" id="cross"></div>
+<div class="hud" id="name">Front Camera</div>
+<div class="hud" id="res">1280×720</div>
+<div class="hud" id="fps">LOOP · 30fps</div>
+<button id="share">Share link</button>
+<button id="close" aria-label="Toggle overlay">✕</button>
+
+<script>
+const $ = id => document.getElementById(id);
+const v = $('v'), start = Date.now();
+
+// Options: ?name=Back+Door &tz=America/Anchorage
+const q = new URLSearchParams(location.search);
+const camName = (q.get('name') || 'Front Camera').slice(0, 40);
+$('name').textContent = camName;
+document.title = camName + ' - Live';
+let fmt;
+const opts = {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'};
+try { fmt = new Intl.DateTimeFormat('en-CA', {...opts, timeZone: q.get('tz') || 'America/Anchorage'}); }
+catch { fmt = new Intl.DateTimeFormat('en-CA', opts); }
+
+// Your own footage.mp4 (same folder) wins; otherwise the Mixkit stock clip plays
+const sources = ['footage.mp4', 'https://assets.mixkit.co/videos/23696/23696-720.mp4'];
+let n = 0;
+function load() { v.src = sources[n]; v.play().catch(() => {}); }
+v.onerror = () => {
+  if (++n < sources.length) load();
+  else $('msg').textContent = 'NO SIGNAL - add footage.mp4 next to index.html';
+};
+// Jump to the spot set by the real clock, so viewers see the same part of the loop
+v.onloadedmetadata = () => { v.currentTime = (Date.now()/1000) % v.duration; };
+v.onplaying = () => $('msg').textContent = '';
+addEventListener('click', () => v.play().catch(() => {}));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && v.duration) { v.currentTime = (Date.now()/1000) % v.duration; v.play().catch(() => {}); }
+});
+load();
+
+function tick() {
+  const now = Date.now(), e = Math.floor((now-start)/1000), pad = n => String(n).padStart(2,'0');
+  $('timer').textContent = (e >= 3600 ? pad(Math.floor(e/3600))+':' : '') + pad(Math.floor(e/60)%60)+':'+pad(e%60);
+  $('clock').textContent = fmt.format(now).replace(',','');
+}
+tick(); setInterval(tick, 250);
+
+$('close').onclick = () => document.body.classList.toggle('clean');
+$('share').onclick = async () => {
+  try {
+    if (navigator.share) await navigator.share({title:document.title, url:location.href});
+    else { await navigator.clipboard.writeText(location.href); $('share').textContent = 'Link copied'; }
+  } catch (err) {
+    if (err.name !== 'AbortError') prompt('Copy this link:', location.href);
+  }
+  setTimeout(() => $('share').textContent = 'Share link', 2000);
+};
+</script>
+</body>
+</html>
